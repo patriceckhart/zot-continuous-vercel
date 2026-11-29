@@ -20,7 +20,7 @@ export function zotArgs(config, root = ROOT) {
     '--no-ext', '--no-skills',
     '--token-file', `${root}/tokens`,
     '--web', '127.0.0.1:7787',
-    ...(config.webOrigin ? ['--web-origin', config.webOrigin] : []),
+    ...(config.webOrigin && config.webOrigin !== '*' ? ['--web-origin', config.webOrigin] : []),
   ]
   if (config.backend === 'postgres' && config.trustRemoteDurability) args.push('--postgres-trust-remote-durability')
   return args

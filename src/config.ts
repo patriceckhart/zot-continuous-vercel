@@ -117,10 +117,10 @@ export function runtimeConfig(env: Env): RuntimeConfig {
   const hostToken = secret(env, 'ZOT_HOST_TOKEN')
   if (hostToken === controlToken(env)) throw new ConfigError('CONTROL_API_TOKEN and ZOT_HOST_TOKEN must differ')
   const origin = required(env, 'ZOT_WEB_ORIGIN')
-  if (origin !== 'native') {
+  if (origin !== 'native' && origin !== '*') {
     let parsedOrigin: URL
-    try { parsedOrigin = new URL(origin) } catch { throw new ConfigError('ZOT_WEB_ORIGIN must be an HTTPS origin or native') }
-    if (parsedOrigin.protocol !== 'https:' || parsedOrigin.origin !== origin) throw new ConfigError('ZOT_WEB_ORIGIN must be an HTTPS origin without a path or native')
+    try { parsedOrigin = new URL(origin) } catch { throw new ConfigError('ZOT_WEB_ORIGIN must be an HTTPS origin, native, or *') }
+    if (parsedOrigin.protocol !== 'https:' || parsedOrigin.origin !== origin) throw new ConfigError('ZOT_WEB_ORIGIN must be an HTTPS origin without a path, native, or *')
   }
   const provider = env.ZOT_PROVIDER || 'anthropic'
   if (!['anthropic', 'openai', 'openai-codex'].includes(provider)) throw new ConfigError('ZOT_PROVIDER must be anthropic, openai, or openai-codex')

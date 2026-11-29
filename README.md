@@ -26,18 +26,47 @@ In Vercel, open **Settings > Environment Variables** and add these for **Product
 | --- | --- |
 | `CONTROL_API_TOKEN` | A random secret, at least 32 characters. Used to start and stop the agent. |
 | `ZOT_HOST_TOKEN` | A different random secret, at least 32 characters. Used to log in from web.zot.sh. |
-| `ZOT_CONTINUOUS_POSTGRES_DSN` | Your database URL, ending with `?sslmode=verify-full` or `?sslmode=require` |
+| `ZOT_CONTINUOUS_POSTGRES_DSN` | PostgreSQL only. Your database URL must include `sslmode=verify-full` or `sslmode=require`. |
 | `ZOT_POSTGRES_TRUST_REMOTE_DURABILITY` | `true` when using Neon |
-| `ZOT_WEB_ORIGIN` | `https://web.zot.sh` for browser access, or `native` for native clients that omit the WebSocket `Origin` header. |
+| `ZOT_WEB_ORIGIN` | An exact HTTPS origin such as `https://web.zot.sh`, `native` for requests without an `Origin` header, or `*` to accept every origin. |
 | `ZOT_PROVIDER` | `anthropic`, `openai`, or `openai-codex` |
 | `ZOT_MODEL` | For example `claude-sonnet-4-6` |
 | `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | Your API key for the selected provider |
 
-For experimental SQLite, import the repository manually instead of using the Deploy button, which asks for a PostgreSQL DSN. Create a [Vercel Drive](https://vercel.com/docs/sandbox/concepts/drives) in the same project. Set `ZOT_STORE_BACKEND=sqlite` and `ZOT_SQLITE_DRIVE` to its name. You do not need either PostgreSQL variable. The sandbox starts in the Drive's region and mounts it read-write at `/zot-data`. `ZOT_STORE_NAME` selects a directory on the Drive and defaults to `main`. Stop the existing sandbox before changing backends or Drives.
+#### SQLite with a Claude subscription and a native iPhone app
+
+Import the repository manually rather than using the Deploy button, which asks for a PostgreSQL DSN. From a local checkout, sign in to the Vercel CLI, link the checkout to the deployed project, and create a [Vercel Drive](https://vercel.com/docs/sandbox/concepts/drives):
+
+```sh
+bunx vercel login
+bunx vercel link --project zot-continuous-vercel
+bunx vercel drives get-or-create drive-data
+```
+
+Select the same Vercel team and project as the production deployment. Confirm that `drive-data` appears in the project's **Drives** page. Do not create a separate sandbox to mount the Drive. Zot mounts it automatically, and a second writable mount would block startup.
+
+Set these Production environment variables:
+
+```dotenv
+ZOT_STORE_BACKEND=sqlite
+ZOT_SQLITE_DRIVE=drive-data
+ZOT_WEB_ORIGIN=*
+ZOT_PROVIDER=anthropic
+ZOT_MODEL=claude-sonnet-4-6
+CONTROL_API_TOKEN=<first random secret>
+ZOT_HOST_TOKEN=<second random secret>
+CLAUDE_OAUTH_JSON={"access_token":"...","refresh_token":"...","expiry":"..."}
+```
+
+Run `openssl rand -hex 32` twice for the two distinct tokens. Use the `oauth` object from your local zot `auth.json`, not the whole file. Save the OAuth JSON and both tokens as secrets. Leave `ANTHROPIC_API_KEY` and the PostgreSQL variables unset for this setup. See [subscription login](#use-a-claude-or-chatgpt-subscription-instead-of-an-api-key) for refresh limitations.
+
+If `ZOT_SQLITE_DRIVE` already exists, edit it instead of adding a duplicate. Its value is the Drive name, not the ID or mount path. If startup reports `Cannot access ZOT_SQLITE_DRIVE`, check that the Drive exists in the deployed project's team and project and that the current Production deployment has the matching value. Redeploy after changing environment variables.
+
+The sandbox starts in the Drive's region and mounts it read-write at `/zot-data`. `ZOT_STORE_NAME` selects a directory on the Drive and defaults to `main`. Stop the existing sandbox before changing backends or Drives.
 
 SQLite persists conversations, not the temporary checkout or credentials. Switching backends does not migrate data. Only one sandbox can mount the Drive read-write at a time. SQLite runs in strict durability mode, but crash durability on Vercel Drives has not been verified. Use PostgreSQL for production data until Drive-backed WAL recovery and durability are validated.
 
-For a native iPhone app, set `ZOT_WEB_ORIGIN=native` and connect to the sandbox WebSocket URL with `ZOT_HOST_TOKEN`. Native mode rejects requests that send any `Origin` header, including browser and WebView requests. It does not disable token authentication. Stop and restart the sandbox to apply the setting.
+Set `ZOT_WEB_ORIGIN` to the literal `*` in Vercel to allow browser, WebView, and native WebSocket clients from any origin. Any website can then attempt a connection, but zot still requires `ZOT_HOST_TOKEN`. Keep it private. For clients that never send `Origin`, `native` is a more restrictive option. Redeploy and restart the sandbox after changing this setting.
 
 Generate a secret in the terminal:
 
@@ -58,7 +87,9 @@ Starting takes up to a minute. The response contains a `websocketUrl`.
 
 ### 4. Connect
 
-Open [web.zot.sh](https://web.zot.sh), enter the `websocketUrl` and your `ZOT_HOST_TOKEN`. Done.
+Enter the returned `websocketUrl` (`wss://…`) and `ZOT_HOST_TOKEN` in your client. Do not use the `.vercel.app` control URL or `CONTROL_API_TOKEN` to connect. Use `*` to connect from both your iPhone app and [web.zot.sh](https://web.zot.sh).
+
+A status request (`GET /api`) can return `websocketUrl: null` when no sandbox is ready. It does not start a sandbox. Use `POST /api` to start one, and check the returned URL again after replacing it.
 
 ## Everyday use
 

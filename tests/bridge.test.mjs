@@ -87,6 +87,20 @@ test('native mode accepts only upgrades with no Origin header', { timeout: 3000 
   assert.equal(response.statusCode, 101)
 })
 
+test('wildcard mode accepts browser, WebView, and native upgrades', { timeout: 3000 }, async t => {
+  const port = await setup(t, (_request, socket) => {
+    socket.write('HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n')
+  }, '*')
+  for (const origin of ['https://another.example', 'null', null]) {
+    const request = upgrade(port, origin)
+    const upgraded = once(request, 'upgrade')
+    request.end()
+    const [response, socket] = await upgraded
+    socket.destroy()
+    assert.equal(response.statusCode, 101)
+  }
+})
+
 test('bridge does not expose an unauthenticated HTTP API', { timeout: 3000 }, async t => {
   const port = await setup(t, () => {})
   const response = await fetch(`http://127.0.0.1:${port}/`)
