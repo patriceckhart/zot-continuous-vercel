@@ -25,7 +25,7 @@ export interface RuntimeConfig {
   driveName?: string
   storeName: string
   hostToken: string
-  webOrigin: string
+  webOrigin?: string
   provider: 'anthropic' | 'openai' | 'openai-codex'
   model: string
   tools: string
@@ -117,9 +117,11 @@ export function runtimeConfig(env: Env): RuntimeConfig {
   const hostToken = secret(env, 'ZOT_HOST_TOKEN')
   if (hostToken === controlToken(env)) throw new ConfigError('CONTROL_API_TOKEN and ZOT_HOST_TOKEN must differ')
   const origin = required(env, 'ZOT_WEB_ORIGIN')
-  let parsedOrigin: URL
-  try { parsedOrigin = new URL(origin) } catch { throw new ConfigError('ZOT_WEB_ORIGIN must be an HTTPS origin') }
-  if (parsedOrigin.protocol !== 'https:' || parsedOrigin.origin !== origin) throw new ConfigError('ZOT_WEB_ORIGIN must be an HTTPS origin without a path')
+  if (origin !== 'native') {
+    let parsedOrigin: URL
+    try { parsedOrigin = new URL(origin) } catch { throw new ConfigError('ZOT_WEB_ORIGIN must be an HTTPS origin or native') }
+    if (parsedOrigin.protocol !== 'https:' || parsedOrigin.origin !== origin) throw new ConfigError('ZOT_WEB_ORIGIN must be an HTTPS origin without a path or native')
+  }
   const provider = env.ZOT_PROVIDER || 'anthropic'
   if (!['anthropic', 'openai', 'openai-codex'].includes(provider)) throw new ConfigError('ZOT_PROVIDER must be anthropic, openai, or openai-codex')
   const model = required(env, 'ZOT_MODEL')
@@ -142,7 +144,7 @@ export function runtimeConfig(env: Env): RuntimeConfig {
   const sha256 = env.ZOT_ARCHIVE_SHA256 || (version === DEFAULT_ZOT_VERSION ? DEFAULT_ZOT_SHA256 : '')
   if (!/^[a-f0-9]{64}$/.test(sha256)) throw new ConfigError('ZOT_ARCHIVE_SHA256 must pin the Linux amd64 release archive')
   return {
-    version, sha256, backend, dsn, driveName, storeName, hostToken, webOrigin: origin,
+    version, sha256, backend, dsn, driveName, storeName, hostToken, webOrigin: origin === 'native' ? undefined : origin,
     provider: provider as RuntimeConfig['provider'], model, tools,
     trustRemoteDurability: backend === 'postgres' && boolean(env, 'ZOT_POSTGRES_TRUST_REMOTE_DURABILITY'),
     repository, branch, gitToken: repository ? env.GITHUB_TOKEN : undefined,

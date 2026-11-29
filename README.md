@@ -28,7 +28,7 @@ In Vercel, open **Settings > Environment Variables** and add these for **Product
 | `ZOT_HOST_TOKEN` | A different random secret, at least 32 characters. Used to log in from web.zot.sh. |
 | `ZOT_CONTINUOUS_POSTGRES_DSN` | Your database URL, ending with `?sslmode=verify-full` or `?sslmode=require` |
 | `ZOT_POSTGRES_TRUST_REMOTE_DURABILITY` | `true` when using Neon |
-| `ZOT_WEB_ORIGIN` | `https://web.zot.sh` |
+| `ZOT_WEB_ORIGIN` | `https://web.zot.sh` for browser access, or `native` for native clients that omit the WebSocket `Origin` header. |
 | `ZOT_PROVIDER` | `anthropic`, `openai`, or `openai-codex` |
 | `ZOT_MODEL` | For example `claude-sonnet-4-6` |
 | `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | Your API key for the selected provider |
@@ -36,6 +36,8 @@ In Vercel, open **Settings > Environment Variables** and add these for **Product
 For experimental SQLite, import the repository manually instead of using the Deploy button, which asks for a PostgreSQL DSN. Create a [Vercel Drive](https://vercel.com/docs/sandbox/concepts/drives) in the same project. Set `ZOT_STORE_BACKEND=sqlite` and `ZOT_SQLITE_DRIVE` to its name. You do not need either PostgreSQL variable. The sandbox starts in the Drive's region and mounts it read-write at `/zot-data`. `ZOT_STORE_NAME` selects a directory on the Drive and defaults to `main`. Stop the existing sandbox before changing backends or Drives.
 
 SQLite persists conversations, not the temporary checkout or credentials. Switching backends does not migrate data. Only one sandbox can mount the Drive read-write at a time. SQLite runs in strict durability mode, but crash durability on Vercel Drives has not been verified. Use PostgreSQL for production data until Drive-backed WAL recovery and durability are validated.
+
+For a native iPhone app, set `ZOT_WEB_ORIGIN=native` and connect to the sandbox WebSocket URL with `ZOT_HOST_TOKEN`. Native mode rejects requests that send any `Origin` header, including browser and WebView requests. It does not disable token authentication. Stop and restart the sandbox to apply the setting.
 
 Generate a secret in the terminal:
 

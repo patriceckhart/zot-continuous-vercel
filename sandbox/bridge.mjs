@@ -12,6 +12,7 @@ export function createBridge({ upstreamPort, origin, port = 3000, host = '0.0.0.
     socket.on('close', () => sockets.delete(socket))
   })
   server.on('upgrade', (request, socket, head) => {
+    // Native mode accepts only requests with no Origin header, not browser origins.
     if (request.url !== '/' || request.headers.origin !== origin || request.headers.upgrade?.toLowerCase() !== 'websocket') {
       socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n')
       return

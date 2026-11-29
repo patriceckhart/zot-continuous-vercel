@@ -19,7 +19,8 @@ export function zotArgs(config, root = ROOT) {
     '--model', config.model, '--tools', config.tools,
     '--no-ext', '--no-skills',
     '--token-file', `${root}/tokens`,
-    '--web', '127.0.0.1:7787', '--web-origin', config.webOrigin,
+    '--web', '127.0.0.1:7787',
+    ...(config.webOrigin ? ['--web-origin', config.webOrigin] : []),
   ]
   if (config.backend === 'postgres' && config.trustRemoteDurability) args.push('--postgres-trust-remote-durability')
   return args
