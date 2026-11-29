@@ -89,6 +89,8 @@ Starting takes up to a minute. The response contains a `websocketUrl`.
 
 Enter the returned `websocketUrl` (`wss://…`) and `ZOT_HOST_TOKEN` in your client. Do not use the `.vercel.app` control URL or `CONTROL_API_TOKEN` to connect. Use `*` to connect from both your iPhone app and [web.zot.sh](https://web.zot.sh).
 
+With Fluid Compute enabled, save `wss://YOUR-PROJECT.vercel.app/api/ws` as a stable client URL. It forwards to the currently running sandbox without starting one. Use the same `ZOT_HOST_TOKEN`. Vercel closes connections at the function's duration limit, so reconnect using the same URL.
+
 A status request (`GET /api`) can return `websocketUrl: null` when no sandbox is ready. It does not start a sandbox. Use `POST /api` to start one, and check the returned URL again after replacing it.
 
 ## Everyday use
