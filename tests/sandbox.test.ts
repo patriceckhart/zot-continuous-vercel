@@ -1,5 +1,5 @@
 import { afterEach, expect, mock, spyOn, test } from 'bun:test'
-import { APIError, Sandbox } from '@vercel/sandbox'
+import { APIError, Drive, Sandbox } from '@vercel/sandbox'
 import { start, status, stop } from '../src/sandbox.js'
 
 const env = {
@@ -28,6 +28,27 @@ test('status does not create or resume a missing sandbox', async () => {
   const create = spyOn(Sandbox, 'create')
   expect(await status(env)).toMatchObject({ status: 'absent', ready: false })
   expect(get).toHaveBeenCalledWith({ name: 'zot-continuous', resume: false })
+  expect(create).not.toHaveBeenCalled()
+})
+
+test('SQLite mounts an existing Drive in its region without sending a DSN', async () => {
+  spyOn(Sandbox, 'get').mockRejectedValue(notFound())
+  const drive = { region: 'iad1' }
+  const lookup = spyOn(Drive, 'get').mockResolvedValue(drive as never)
+  const sandbox = fake()
+  const create = spyOn(Sandbox, 'create').mockResolvedValue(sandbox as never)
+  await start({ ...env, ZOT_STORE_BACKEND: 'sqlite', ZOT_SQLITE_DRIVE: 'zot-state', ZOT_CONTINUOUS_POSTGRES_DSN: undefined })
+  expect(lookup).toHaveBeenCalledWith({ name: 'zot-state' })
+  expect(create).toHaveBeenCalledWith(expect.objectContaining({ region: 'iad1', mounts: { '/zot-data': drive } }))
+  const launch = sandbox.runCommand.mock.calls[0][0] as { env: Record<string, string> }
+  expect(JSON.parse(launch.env.ZOT_BOOTSTRAP_CONFIG)).not.toHaveProperty('dsn')
+})
+
+test('SQLite does not create a sandbox if the requested Drive is unavailable', async () => {
+  spyOn(Sandbox, 'get').mockRejectedValue(notFound())
+  spyOn(Drive, 'get').mockRejectedValue(notFound())
+  const create = spyOn(Sandbox, 'create')
+  await expect(start({ ...env, ZOT_STORE_BACKEND: 'sqlite', ZOT_SQLITE_DRIVE: 'zot-state' })).rejects.toThrow('Cannot access ZOT_SQLITE_DRIVE')
   expect(create).not.toHaveBeenCalled()
 })
 

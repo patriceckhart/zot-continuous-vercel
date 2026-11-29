@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import path from 'node:path'
-import { APIError, Sandbox } from '@vercel/sandbox'
+import { APIError, Drive, Sandbox } from '@vercel/sandbox'
 import { ConfigError, runtimeConfig, sandboxName, timeout } from './config.js'
 
 export class ConflictError extends Error {}
@@ -55,10 +55,21 @@ export async function start(env: Env) {
     if (state.ready) return state
     throw new ConflictError('A sandbox already exists but is not ready. Inspect it, then explicitly delete it before starting again.')
   }
+  const auth = credentials(env)
+  let driveOptions = {}
+  if (config.driveName) {
+    try {
+      const drive = await Drive.get({ name: config.driveName, ...auth })
+      driveOptions = { region: drive.region, mounts: { '/zot-data': drive } }
+    } catch {
+      throw new ConfigError('Cannot access ZOT_SQLITE_DRIVE. Check the drive name and project permissions.')
+    }
+  }
   const sandbox = await Sandbox.create({
+    ...driveOptions,
     name, image: 'vercel/sandbox/universal', ports: [3000],
     persistent: false, timeout: timeout(env),
-    ...credentials(env),
+    ...auth,
   })
   try {
     await sandbox.mkDir('/tmp/zot-bootstrap')

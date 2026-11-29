@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto'
 import { spawn } from 'node:child_process'
 import { createWriteStream } from 'node:fs'
-import { chmod, mkdir, rm, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { connect } from 'node:net'
 import { fileURLToPath } from 'node:url'
 import { createBridge } from './bridge.mjs'
@@ -11,15 +11,17 @@ export const ROOT = '/tmp/zot-host'
 /** @param {import('../src/config.js').RuntimeConfig} config */
 export function zotArgs(config, root = ROOT) {
   const args = [
-    'continuous', 'serve', '--backend', 'postgres',
-    '--store-name', config.storeName, '--state-dir', `${root}/state`,
+    'continuous', 'serve', '--backend', config.backend,
+    ...(config.backend === 'sqlite'
+      ? ['--store', `/zot-data/${config.storeName}`, '--durability', 'strict', '--socket', `${root}/host.sock`]
+      : ['--store-name', config.storeName, '--state-dir', `${root}/state`]),
     '--cwd', `${root}/workspace`, '--provider', config.provider,
     '--model', config.model, '--tools', config.tools,
     '--no-ext', '--no-skills',
     '--token-file', `${root}/tokens`,
     '--web', '127.0.0.1:7787', '--web-origin', config.webOrigin,
   ]
-  if (config.trustRemoteDurability) args.push('--postgres-trust-remote-durability')
+  if (config.backend === 'postgres' && config.trustRemoteDurability) args.push('--postgres-trust-remote-durability')
   return args
 }
 
@@ -30,6 +32,14 @@ export function zotArgs(config, root = ROOT) {
 export function credentials(config) {
   const provider = config.provider === 'openai-codex' ? 'openai' : config.provider
   return { [provider]: config.oauth ? { oauth: config.oauth } : { api_key: config.apiKey } }
+}
+
+export function requireSQLiteMount(mountinfo) {
+  // Never open a new ephemeral database if the Drive was not mounted.
+  if (!mountinfo.split('\n').some(line => {
+    const fields = line.split(' ')
+    return fields[4] === '/zot-data' && fields[5]?.split(',').includes('rw')
+  })) throw new Error('SQLite requires a writable Drive mounted at /zot-data')
 }
 
 export function verifyArchive(buffer, expected) {
@@ -75,6 +85,9 @@ export async function main() {
   const config = JSON.parse(process.env.ZOT_BOOTSTRAP_CONFIG || '{}')
   delete process.env.ZOT_BOOTSTRAP_CONFIG
   if (process.arch !== 'x64' || process.platform !== 'linux') throw new Error('The pinned release requires Linux amd64')
+  if (config.backend === 'sqlite') {
+    requireSQLiteMount(await readFile('/proc/self/mountinfo', 'utf8'))
+  }
   for (const directory of [ROOT, `${ROOT}/bin`, `${ROOT}/home`, `${ROOT}/state`, `${ROOT}/workspace`]) {
     await mkdir(directory, { recursive: true, mode: 0o700 })
   }
@@ -106,9 +119,10 @@ export async function main() {
   await writeFile(`${ROOT}/tokens`, `${config.hostToken} admin\n`, { mode: 0o600 })
   const env = {
     ...process.env, ZOT_HOME: `${ROOT}/home`,
-    ZOT_CONTINUOUS_POSTGRES_DSN: config.dsn,
     GIT_TERMINAL_PROMPT: '0',
   }
+  if (config.backend === 'postgres') env.ZOT_CONTINUOUS_POSTGRES_DSN = config.dsn
+  else delete env.ZOT_CONTINUOUS_POSTGRES_DSN
   if (config.allowGitPush) Object.assign(env, { GIT_ASKPASS: askpass, ZOT_GIT_TOKEN: config.gitToken })
   const logs = createWriteStream(`${ROOT}/host.log`, { mode: 0o600 })
   const child = spawn(`${ROOT}/bin/zot`, zotArgs(config), { env, stdio: ['ignore', 'pipe', 'pipe'] })

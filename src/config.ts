@@ -20,7 +20,9 @@ export interface OAuthToken {
 export interface RuntimeConfig {
   version: string
   sha256: string
-  dsn: string
+  backend: 'postgres' | 'sqlite'
+  dsn?: string
+  driveName?: string
   storeName: string
   hostToken: string
   webOrigin: string
@@ -95,11 +97,20 @@ export function parseOAuth(value: string, name: string, codex: boolean): OAuthTo
 }
 
 export function runtimeConfig(env: Env): RuntimeConfig {
-  const dsn = required(env, 'ZOT_CONTINUOUS_POSTGRES_DSN')
-  let database: URL
-  try { database = new URL(dsn) } catch { throw new ConfigError('ZOT_CONTINUOUS_POSTGRES_DSN must be a PostgreSQL URL') }
-  if (!['postgres:', 'postgresql:'].includes(database.protocol) || !database.hostname || !['verify-full', 'require'].includes(database.searchParams.get('sslmode') || '')) {
-    throw new ConfigError('Use a PostgreSQL URL with sslmode=verify-full or sslmode=require')
+  const backend = env.ZOT_STORE_BACKEND || 'postgres'
+  if (backend !== 'postgres' && backend !== 'sqlite') throw new ConfigError('ZOT_STORE_BACKEND must be postgres or sqlite')
+  let dsn: string | undefined
+  let driveName: string | undefined
+  if (backend === 'sqlite') {
+    driveName = required(env, 'ZOT_SQLITE_DRIVE')
+    if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(driveName)) throw new ConfigError('Invalid ZOT_SQLITE_DRIVE')
+  } else {
+    dsn = required(env, 'ZOT_CONTINUOUS_POSTGRES_DSN')
+    let database: URL
+    try { database = new URL(dsn) } catch { throw new ConfigError('ZOT_CONTINUOUS_POSTGRES_DSN must be a PostgreSQL URL') }
+    if (!['postgres:', 'postgresql:'].includes(database.protocol) || !database.hostname || !['verify-full', 'require'].includes(database.searchParams.get('sslmode') || '')) {
+      throw new ConfigError('Use a PostgreSQL URL with sslmode=verify-full or sslmode=require')
+    }
   }
   const storeName = env.ZOT_STORE_NAME || 'main'
   if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,127}$/.test(storeName)) throw new ConfigError('Invalid ZOT_STORE_NAME')
@@ -131,9 +142,9 @@ export function runtimeConfig(env: Env): RuntimeConfig {
   const sha256 = env.ZOT_ARCHIVE_SHA256 || (version === DEFAULT_ZOT_VERSION ? DEFAULT_ZOT_SHA256 : '')
   if (!/^[a-f0-9]{64}$/.test(sha256)) throw new ConfigError('ZOT_ARCHIVE_SHA256 must pin the Linux amd64 release archive')
   return {
-    version, sha256, dsn, storeName, hostToken, webOrigin: origin,
+    version, sha256, backend, dsn, driveName, storeName, hostToken, webOrigin: origin,
     provider: provider as RuntimeConfig['provider'], model, tools,
-    trustRemoteDurability: boolean(env, 'ZOT_POSTGRES_TRUST_REMOTE_DURABILITY'),
+    trustRemoteDurability: backend === 'postgres' && boolean(env, 'ZOT_POSTGRES_TRUST_REMOTE_DURABILITY'),
     repository, branch, gitToken: repository ? env.GITHUB_TOKEN : undefined,
     allowGitPush, apiKey, oauth,
   }

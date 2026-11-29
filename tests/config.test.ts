@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { DEFAULT_ZOT_VERSION, controlToken, parseOAuth, runtimeConfig, sandboxName, timeout } from '../src/config.js'
-import { credentials, verifyArchive, zotArgs } from '../sandbox/runner.mjs'
+import { credentials, requireSQLiteMount, verifyArchive, zotArgs } from '../sandbox/runner.mjs'
 import { createHash } from 'node:crypto'
 
 function valid() {
@@ -16,6 +16,26 @@ function valid() {
 const oauth = { access_token: 'synthetic-access', refresh_token: 'synthetic-refresh', expiry: '2099-01-01T00:00:00Z' }
 
 describe('configuration', () => {
+  test('SQLite uses the named Drive and does not forward a PostgreSQL DSN', () => {
+    const config = runtimeConfig({ ...valid(), ZOT_STORE_BACKEND: 'sqlite', ZOT_SQLITE_DRIVE: 'zot-data', ZOT_STORE_NAME: 'test', ZOT_POSTGRES_TRUST_REMOTE_DURABILITY: 'true' })
+    expect(config.dsn).toBeUndefined()
+    expect(config.driveName).toBe('zot-data')
+    expect(zotArgs(config).slice(0, 10)).toEqual(['continuous', 'serve', '--backend', 'sqlite', '--store', '/zot-data/test', '--durability', 'strict', '--socket', '/tmp/zot-host/host.sock'])
+    expect(zotArgs(config)).not.toContain('--postgres-trust-remote-durability')
+  })
+
+  test('SQLite refuses to start without a writable mount at the store root', () => {
+    expect(() => requireSQLiteMount('1 2 8:1 / /zot-data rw,relatime - ext4 /dev/vdb rw')).not.toThrow()
+    for (const mount of ['', '1 2 8:1 / / rw - ext4 /dev/vda rw', '1 2 8:1 / /zot-data ro - ext4 /dev/vdb rw']) {
+      expect(() => requireSQLiteMount(mount)).toThrow('requires a writable Drive')
+    }
+  })
+
+  test('rejects invalid storage configuration', () => {
+    expect(() => runtimeConfig({ ...valid(), ZOT_STORE_BACKEND: 'journal' })).toThrow('ZOT_STORE_BACKEND')
+    expect(() => runtimeConfig({ ...valid(), ZOT_STORE_BACKEND: 'sqlite' })).toThrow('ZOT_SQLITE_DRIVE')
+    expect(() => runtimeConfig({ ...valid(), ZOT_STORE_BACKEND: 'sqlite', ZOT_SQLITE_DRIVE: '../bad' })).toThrow('ZOT_SQLITE_DRIVE')
+  })
   test('uses read-only tools, pinned artifact, and no implicit durability override', () => {
     const config = runtimeConfig(valid())
     expect(config.tools).toBe('read,glob')

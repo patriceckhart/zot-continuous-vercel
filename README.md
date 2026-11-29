@@ -2,14 +2,14 @@
 
 Run your own [zot](https://zot.sh) agent in the cloud and chat with it from [web.zot.sh](https://web.zot.sh).
 
-The agent runs in a Vercel Sandbox. Your conversations are stored in PostgreSQL (for example [Neon](https://neon.tech)), so they survive when the sandbox is replaced.
+The agent runs in a Vercel Sandbox. By default, conversations are stored in PostgreSQL (for example [Neon](https://neon.tech)), so they survive sandbox replacement. New deployments can opt into experimental SQLite on a Vercel Drive.
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https://github.com/patriceckhart/zot-continuous-vercel&env=CONTROL_API_TOKEN,ZOT_HOST_TOKEN,ZOT_CONTINUOUS_POSTGRES_DSN,ZOT_WEB_ORIGIN,ZOT_MODEL)
 
 ## What you need
 
 - A Vercel account with Sandbox access
-- A PostgreSQL database, for example a free Neon project
+- A PostgreSQL database, for example a free Neon project, or an existing Vercel Drive for experimental SQLite
 - An Anthropic or OpenAI API key, or an existing Claude or ChatGPT subscription login
 
 ## Setup
@@ -32,6 +32,10 @@ In Vercel, open **Settings > Environment Variables** and add these for **Product
 | `ZOT_PROVIDER` | `anthropic`, `openai`, or `openai-codex` |
 | `ZOT_MODEL` | For example `claude-sonnet-4-6` |
 | `ANTHROPIC_API_KEY` or `OPENAI_API_KEY` | Your API key for the selected provider |
+
+For experimental SQLite, import the repository manually instead of using the Deploy button, which asks for a PostgreSQL DSN. Create a [Vercel Drive](https://vercel.com/docs/sandbox/concepts/drives) in the same project. Set `ZOT_STORE_BACKEND=sqlite` and `ZOT_SQLITE_DRIVE` to its name. You do not need either PostgreSQL variable. The sandbox starts in the Drive's region and mounts it read-write at `/zot-data`. `ZOT_STORE_NAME` selects a directory on the Drive and defaults to `main`. Stop the existing sandbox before changing backends or Drives.
+
+SQLite persists conversations, not the temporary checkout or credentials. Switching backends does not migrate data. Only one sandbox can mount the Drive read-write at a time. SQLite runs in strict durability mode, but crash durability on Vercel Drives has not been verified. Use PostgreSQL for production data until Drive-backed WAL recovery and durability are validated.
 
 Generate a secret in the terminal:
 
