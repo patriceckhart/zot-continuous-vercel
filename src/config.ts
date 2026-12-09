@@ -1,8 +1,8 @@
 export class ConfigError extends Error {}
 
 // Default zot release, Linux amd64 archive. Updated by .github/workflows/update-zot.yml.
-export const DEFAULT_ZOT_VERSION = '0.4.35'
-export const DEFAULT_ZOT_SHA256 = '9367034a10fe3c7d3aa091ccdd05fb1b1c76721f5124490c5f8bbae1ab158113'
+export const DEFAULT_ZOT_VERSION = '0.5.1'
+export const DEFAULT_ZOT_SHA256 = '8eb3c40d3d5cbe7130b32f5eca66c6ce5086ba4c2688cf7a2fef69d29b02fdcb'
 
 type Env = Record<string, string | undefined>
 
